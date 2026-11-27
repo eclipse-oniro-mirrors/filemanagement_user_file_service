@@ -39,10 +39,10 @@ using FM::CloudDiskService::CloudDiskServiceManager;
 using FM::CloudDiskService::TaiheHydrateProgressCallback;
 using ProgressCallback = taihe::callback<void(TH::HydrateProgress const &)>;
 
-void ThrowError(int32_t code)
+void ThrowError(int32_t code, const char *reason = "failed")
 {
     auto error = FM::GetCloudDiskErrorInfo(code);
-    HILOG_ERROR("CloudDiskSystemAccessor Taihe failed, ret:%{public}d, code:%{public}d", code, error.code);
+    HILOG_ERROR("CloudDiskSystemAccessor Taihe %{public}s, ret:%{public}d, code:%{public}d", reason, code, error.code);
     taihe::set_business_error(error.code, error.message);
 }
 
@@ -82,10 +82,8 @@ class CloudDiskSystemAccessorImpl {
 public:
     CloudDiskSystemAccessorImpl()
     {
-        HILOG_INFO("CloudDiskSystemAccessor Taihe constructor");
         if (accessorId_ == 0) {
-            HILOG_ERROR("CloudDiskSystemAccessor Taihe constructor generated invalid accessor ID");
-            ThrowError(FM::E_TRY_AGAIN);
+            ThrowError(FM::E_TRY_AGAIN, "constructor generated invalid accessor ID (0)");
         }
     }
 
@@ -203,6 +201,12 @@ private:
 
 TH::CloudDiskSystemAccessor CreateCloudDiskSystemAccessor()
 {
+    HILOG_INFO("CloudDiskSystemAccessor Taihe constructor begin");
+    int32_t ret = CheckAccess();
+    if (ret != FM::E_OK) {
+        ThrowError(ret, "constructor permission check failed");
+        return TH::CloudDiskSystemAccessor({nullptr, nullptr});
+    }
     return taihe::make_holder<CloudDiskSystemAccessorImpl, TH::CloudDiskSystemAccessor>();
 }
 } // namespace
