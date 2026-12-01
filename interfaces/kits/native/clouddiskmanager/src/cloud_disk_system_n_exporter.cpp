@@ -130,6 +130,10 @@ bool ReadEnum(napi_env env, napi_value value, int32_t maximum, int32_t &result)
 napi_value Constructor(napi_env env, napi_callback_info info)
 {
     HILOG_INFO("CloudDiskSystemAccessor::Constructor start");
+    int32_t accessRet = CheckAccess();
+    if (accessRet != E_OK) {
+        return Throw(env, accessRet);
+    }
     NFuncArg args(env, info);
     if (!args.InitArgs(NARG_CNT::ZERO)) {
         HILOG_ERROR("CloudDiskSystemAccessor::Constructor invalid arguments, argc:%{public}zu", args.GetArgc());
