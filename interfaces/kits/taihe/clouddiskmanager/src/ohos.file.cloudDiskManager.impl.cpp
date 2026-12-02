@@ -17,14 +17,47 @@
 #include "ohos.file.cloudDiskManager.impl.hpp"
 #include "stdexcept"
 
+#include "accesstoken_kit.h"
+#include "cloud_disk_error.h"
 #include "cloud_disk_js_manager.h"
 #include "file_access_framework_errno.h"
 #include "hilog_wrapper.h"
+#include "ipc_skeleton.h"
 #include "taihe/runtime.hpp"
 #include "taihe/string.hpp"
+#include "tokenid_kit.h"
 
 using namespace std;
 namespace {
+namespace FM = OHOS::FileManagement;
+
+void ThrowError(int32_t code, const char *reason = "failed")
+{
+    auto error = FM::GetCloudDiskErrorInfo(code);
+    HILOG_ERROR("SyncFolderAccessor Taihe %{public}s, ret:%{public}d, code:%{public}d", reason, code, error.code);
+    taihe::set_business_error(error.code, error.message);
+}
+
+int32_t CheckAccess()
+{
+    using namespace OHOS::Security::AccessToken;
+    auto token = OHOS::IPCSkeleton::GetCallingTokenID();
+    auto type = AccessTokenKit::GetTokenTypeFlag(token);
+    if (type != TOKEN_HAP && type != TOKEN_NATIVE) {
+        HILOG_ERROR("SyncFolderAccessor Taihe unsupported caller type:%{public}d", static_cast<int32_t>(type));
+        return FM::E_PERMISSION;
+    }
+    if (AccessTokenKit::VerifyAccessToken(token, "ohos.permission.ACCESS_CLOUD_DISK_INFO") != PERMISSION_GRANTED) {
+        HILOG_ERROR("SyncFolderAccessor Taihe ACCESS_CLOUD_DISK_INFO permission denied");
+        return FM::E_PERMISSION;
+    }
+    if (type != TOKEN_NATIVE &&
+        !TokenIdKit::IsSystemAppByFullTokenID(OHOS::IPCSkeleton::GetCallingFullTokenID())) {
+        HILOG_ERROR("SyncFolderAccessor Taihe caller is not a system application");
+        return FM::E_PERMISSION_SYSTEM;
+    }
+    return FM::E_OK;
+}
 class SyncFolderAccessorImpl {
 public:
     SyncFolderAccessorImpl() {}
@@ -76,6 +109,11 @@ public:
 
 ::ohos::file::cloudDiskManager::SyncFolderAccessor CreateSyncFolderAccessor()
 {
+    int32_t ret = CheckAccess();
+    if (ret != FM::E_OK) {
+        ThrowError(ret, "constructor permission check failed");
+        return ::ohos::file::cloudDiskManager::SyncFolderAccessor({nullptr, nullptr});
+    }
     return taihe::make_holder<SyncFolderAccessorImpl, ::ohos::file::cloudDiskManager::SyncFolderAccessor>();
 }
 }  // namespace

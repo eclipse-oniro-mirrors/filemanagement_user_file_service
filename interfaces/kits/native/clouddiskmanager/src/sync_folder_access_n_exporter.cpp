@@ -16,9 +16,12 @@
 
 #include <tuple>
 
+#include "accesstoken_kit.h"
 #include "cloud_disk_js_manager.h"
 #include "file_access_framework_errno.h"
 #include "hilog_wrapper.h"
+#include "ipc_skeleton.h"
+#include "tokenid_kit.h"
 
 namespace OHOS::FileManagement::CloudDiskService {
 using namespace std;
@@ -146,8 +149,35 @@ std::string SyncFolderAccessNExporter::GetClassName()
     return SyncFolderAccessNExporter::className_;
 }
 
+static int32_t CheckAccess()
+{
+    using namespace Security::AccessToken;
+    auto token = IPCSkeleton::GetCallingTokenID();
+    auto type = AccessTokenKit::GetTokenTypeFlag(token);
+    if (type != TOKEN_HAP && type != TOKEN_NATIVE) {
+        HILOG_ERROR("SyncFolderAccessNExporter::CheckAccess unsupported caller type:%{public}d",
+            static_cast<int32_t>(type));
+        return E_PERMISSION;
+    }
+    if (AccessTokenKit::VerifyAccessToken(token, "ohos.permission.ACCESS_CLOUD_DISK_INFO") != PERMISSION_GRANTED) {
+        HILOG_ERROR("SyncFolderAccessNExporter::CheckAccess ACCESS_CLOUD_DISK_INFO permission denied");
+        return E_PERMISSION;
+    }
+    if (type != TOKEN_NATIVE && !TokenIdKit::IsSystemAppByFullTokenID(IPCSkeleton::GetCallingFullTokenID())) {
+        HILOG_ERROR("SyncFolderAccessNExporter::CheckAccess caller is not a system application");
+        return E_PERMISSION_SYS;
+    }
+    return FileAccessFwk::ERR_OK;
+}
+
 napi_value SyncFolderAccessNExporter::Constructor(napi_env env, napi_callback_info cbinfo)
 {
+    int32_t accessRet = CheckAccess();
+    if (accessRet != FileAccessFwk::ERR_OK) {
+        HILOG_ERROR("SyncFolderAccessNExporter::Constructor permission check failed, ret:%{public}d", accessRet);
+        NError(accessRet).ThrowErr(env);
+        return nullptr;
+    }
     NFuncArg funcArg(env, cbinfo);
     if (!funcArg.InitArgs(NARG_CNT::ZERO)) {
         HILOG_ERROR("Number of arguments unmatched");
