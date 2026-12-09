@@ -22,4 +22,9 @@ namespace OHOS {
     {
         return FileAccessAccesstokenMock::fileAccessAccesstokenMock->VerifyAccessToken(tokenID, permissionName);
     }
+
+    ATokenTypeEnum AccessTokenKit::GetTokenTypeFlag(AccessTokenID tokenID)
+    {
+        return FileAccessAccesstokenMock::fileAccessAccesstokenMock->GetTokenTypeFlag(tokenID);
+    }
 }

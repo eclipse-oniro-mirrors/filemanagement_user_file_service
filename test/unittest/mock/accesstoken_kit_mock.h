@@ -27,12 +27,15 @@ class FileAccessAccesstokenMock {
 public:
 virtual ~FileAccessAccesstokenMock() = default;
 virtual int VerifyAccessToken(AccessTokenID tokenID, const std::string &permissionName) = 0;
+virtual ATokenTypeEnum GetTokenTypeFlag(AccessTokenID tokenID) = 0;
 static inline std::shared_ptr<FileAccessAccesstokenMock> fileAccessAccesstokenMock = nullptr;
 };
 class AccesstokenMock : public FileAccessAccesstokenMock {
 public:
     MOCK_METHOD2(VerifyAccessToken,
                  int(AccessTokenID tokenID, const std::string &permissionName));
+    MOCK_METHOD1(GetTokenTypeFlag,
+                 ATokenTypeEnum(AccessTokenID tokenID));
 };
 } // End of namespace FileAccessFwk
 } // End of namespace OHOS
