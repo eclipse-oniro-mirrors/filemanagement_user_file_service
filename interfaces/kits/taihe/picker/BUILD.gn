@@ -29,6 +29,7 @@ copy_taihe_idl("copy_taihe") {
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path"
   deps = [ ":copy_taihe" ]
+  use_ats = true
   outputs = [
     "$taihe_generated_file_path/src/ohos.file.picker.ani.cpp",
     "$taihe_generated_file_path/src/ohos.file.picker.abi.c",
@@ -102,7 +103,7 @@ taihe_shared_library("file_picker_taihe") {
 
 generate_static_abc("file_picker_taihe_abc") {
   base_url = "$taihe_generated_file_path"
-  files = [ "$taihe_generated_file_path/@ohos.file.picker.ets" ]
+  files = [ "$taihe_generated_file_path/@ohos.file.picker.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/file_picker_taihe_abc.abc"
   dependencies = [ ":run_taihe" ]
