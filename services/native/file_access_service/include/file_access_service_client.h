@@ -28,8 +28,8 @@ public:
 
     ~FileAccessServiceClient() = default;
     static sptr<IFileAccessServiceBase> GetInstance();
-    static void InvaildInstance();
-    
+    static void InvaildInstance(int32_t generation);
+
     class ServiceProxyLoadCallback : public SystemAbilityLoadCallbackStub {
     public:
         void OnLoadSystemAbilitySuccess(int32_t systemAbilityId, const sptr<IRemoteObject> &remoteObject) override;
@@ -51,15 +51,20 @@ private:
                 HILOG_ERROR("remote object is nullptr");
                 return;
             }
+            auto functor = functor_;
             ptr->RemoveDeathRecipient(this);
-            functor_(ptr);
+            functor(ptr);
         };
     private:
         std::function<void(const wptr<IRemoteObject> &)> functor_;
     };
+    struct ProxyState {
+        std::mutex mutex;
+        sptr<IFileAccessServiceBase> proxy;
+        int32_t generation = 0;
+    };
+    static ProxyState* GetProxyState();
     int32_t UnregisterNotifyInternal(MessageParcel &data);
-    static inline std::mutex proxyMutex_;
-    static inline sptr<IFileAccessServiceBase> serviceProxy_;
 };
 } // namespace FileAccessFwk
 } // namespace OHOS

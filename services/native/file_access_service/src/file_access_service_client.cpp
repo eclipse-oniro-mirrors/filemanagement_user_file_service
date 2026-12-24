@@ -29,12 +29,24 @@ namespace OHOS {
 namespace FileAccessFwk {
 constexpr int LOAD_SA_TIMEOUT_MS = 5000;
 const std::string UID_TAG = "uid:";
+
+FileAccessServiceClient::ProxyState* FileAccessServiceClient::GetProxyState()
+{
+    static ProxyState* state = new (std::nothrow) ProxyState();
+    return state;
+}
+
 sptr<IFileAccessServiceBase> FileAccessServiceClient::GetInstance()
 {
     HILOG_INFO("Getinstance");
-    std::unique_lock<std::mutex> lock(proxyMutex_);
-    if (serviceProxy_ != nullptr) {
-        return serviceProxy_;
+    ProxyState* state = GetProxyState();
+    if (state == nullptr) {
+        HILOG_ERROR("proxy state is nullptr");
+        return nullptr;
+    }
+    std::unique_lock<std::mutex> lock(state->mutex);
+    if (state->proxy != nullptr) {
+        return state->proxy;
     }
 
     auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
@@ -61,7 +73,7 @@ sptr<IFileAccessServiceBase> FileAccessServiceClient::GetInstance()
         HILOG_ERROR("Load FileAccessService SA timeout");
         return nullptr;
     }
-    return serviceProxy_;
+    return state->proxy;
 }
 
 void FileAccessServiceClient::ServiceProxyLoadCallback::OnLoadSystemAbilitySuccess(
@@ -70,34 +82,48 @@ void FileAccessServiceClient::ServiceProxyLoadCallback::OnLoadSystemAbilitySucce
 {
     HILOG_INFO("Load FileAccessService SA success,systemAbilityId:%{public}d, remoteObj result:%{private}s",
         systemAbilityId, (remoteObject == nullptr ? "false" : "true"));
-    std::unique_lock<std::mutex> lock(proxyMutex_);
     if (systemAbilityId != FILE_ACCESS_SERVICE_ID || remoteObject == nullptr) {
         isLoadSuccess_.store(false);
         proxyConVar_.notify_one();
         return;
     }
-    serviceProxy_ = iface_cast<IFileAccessServiceBase>(remoteObject);
-    if (!serviceProxy_) {
+    sptr<IFileAccessServiceBase> proxy = iface_cast<IFileAccessServiceBase>(remoteObject);
+    if (!proxy) {
         HILOG_ERROR("Failed to get remote object");
         isLoadSuccess_.store(false);
         proxyConVar_.notify_one();
         return;
     }
-    auto remoteObj = serviceProxy_->AsObject();
+    auto remoteObj = proxy->AsObject();
     if (!remoteObj) {
         HILOG_ERROR("Failed to get remote object");
-        serviceProxy_ = nullptr;
         isLoadSuccess_.store(false);
         proxyConVar_.notify_one();
         return;
     }
 
-    auto callback = [](const wptr<IRemoteObject> &obj) {
-        FileAccessServiceClient::InvaildInstance();
+    ProxyState* state = GetProxyState();
+    if (state == nullptr) {
+        HILOG_ERROR("proxy state is nullptr");
+        isLoadSuccess_.store(false);
+        proxyConVar_.notify_one();
+        return;
+    }
+    std::unique_lock<std::mutex> lock(state->mutex);
+    int32_t generation = state->generation + 1;
+    auto callback = [generation](const wptr<IRemoteObject> &obj) {
+        FileAccessServiceClient::InvaildInstance(generation);
         HILOG_ERROR("service died");
     };
-    sptr<ProxyDeathRecipient> deathRecipient = sptr(new ProxyDeathRecipient(callback));
-    remoteObj->AddDeathRecipient(deathRecipient);
+    sptr<ProxyDeathRecipient> deathRecipient = sptr(new (std::nothrow) ProxyDeathRecipient(callback));
+    if (deathRecipient == nullptr || !remoteObj->AddDeathRecipient(deathRecipient)) {
+        HILOG_ERROR("failed to create or add death recipient");
+        isLoadSuccess_.store(false);
+        proxyConVar_.notify_one();
+        return;
+    }
+    state->generation = generation;
+    state->proxy = proxy;
     isLoadSuccess_.store(true);
     proxyConVar_.notify_one();
 }
@@ -105,17 +131,25 @@ void FileAccessServiceClient::ServiceProxyLoadCallback::OnLoadSystemAbilitySucce
 void FileAccessServiceClient::ServiceProxyLoadCallback::OnLoadSystemAbilityFail(int32_t systemAbilityId)
 {
     HILOG_INFO("Load FileAccessService SA failed,systemAbilityId:%{public}d", systemAbilityId);
-    std::unique_lock<std::mutex> lock(proxyMutex_);
-    serviceProxy_ = nullptr;
     isLoadSuccess_.store(false);
     proxyConVar_.notify_one();
 }
 
-void FileAccessServiceClient::InvaildInstance()
+void FileAccessServiceClient::InvaildInstance(int32_t generation)
 {
-    HILOG_INFO("invalid instance");
-    std::unique_lock<std::mutex> lock(proxyMutex_);
-    serviceProxy_ = nullptr;
+    HILOG_INFO("invalid instance, generation:%{public}d", generation);
+    ProxyState* state = GetProxyState();
+    if (state == nullptr) {
+        HILOG_ERROR("proxy state is nullptr");
+        return;
+    }
+    std::unique_lock<std::mutex> lock(state->mutex);
+    if (generation != state->generation) {
+        HILOG_INFO("stale death notification ignored, notify generation:%{public}d, current generation:%{public}d",
+            generation, state->generation);
+        return;
+    }
+    state->proxy = nullptr;
 }
 } // namespace FileAccessFwk
 } // namespace OHOS
