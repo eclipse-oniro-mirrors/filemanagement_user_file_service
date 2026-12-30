@@ -107,21 +107,14 @@ namespace {
             HILOG_ERROR("env is nullptr");
             return false;
         }
-        ani_boolean isNull = false;
         ani_boolean isUndefined = false;
-        ani_status status = env->Reference_IsNullishValue(ref, &isNull);
-        if (status != ANI_OK) {
-            HILOG_ERROR("Reference_IsNullishValue for %{public}s failed, status = %{public}d", refName, status);
-            return false;
-        }
-
-        status = env->Reference_IsUndefined(ref, &isUndefined);
+        ani_status status = env->Reference_IsUndefined(ref, &isUndefined);
         if (status != ANI_OK) {
             HILOG_ERROR("Reference_IsUndefined for %{public}s failed, status = %{public}d", refName, status);
             return false;
         }
-        if (isUndefined || isNull) {
-            HILOG_ERROR("context is undefined or Null");
+        if (isUndefined) {
+            HILOG_ERROR("context is undefined");
             return false;
         }
         return true;
